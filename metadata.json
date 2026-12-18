@@ -1,0 +1,6 @@
+{
+  "name": "Folio Index",
+  "description": "Search the web for books, save every discovered link to your database, verify real downloadable copies with AI, and browse clean direct download links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

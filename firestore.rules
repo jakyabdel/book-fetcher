@@ -1,0 +1,222 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidOptionalUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen && (val.size() == 0 || val.matches('^https?://.+'));
+    }
+
+    function isValidRequiredUrl(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen && val.matches('^https?://.+');
+    }
+
+    function ownsParentSearch(searchId) {
+      let parentPath = /databases/$(database)/documents/searches/$(searchId);
+      return exists(parentPath) && get(parentPath).data.ownerId == request.auth.uid;
+    }
+
+    // 3. Validation Blueprints (called on BOTH create and update; no existing()/diff() inside)
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string
+        && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('photoUrl' in data) || isValidOptionalUrl(data.photoUrl, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSearch(data) {
+      return data.keys().hasAll([
+          'ownerId', 'query', 'authorFilter', 'formatFilter',
+          'status', 'totalLinks', 'verifiedCount', 'summary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'query', 'authorFilter', 'formatFilter',
+          'status', 'totalLinks', 'verifiedCount', 'summary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.query is string && data.query.size() >= 1 && data.query.size() <= 200
+        && data.authorFilter is string && data.authorFilter.size() <= 120
+        && data.formatFilter in ['any', 'pdf', 'epub', 'txt', 'html']
+        && data.status in ['fetched', 'verifying', 'completed']
+        && data.totalLinks is int && data.totalLinks >= 0 && data.totalLinks <= 500
+        && data.verifiedCount is int && data.verifiedCount >= 0 && data.verifiedCount <= 500
+        && data.summary is string && data.summary.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookLink(data, searchId) {
+      return data.keys().hasAll([
+          'ownerId', 'searchId', 'bookTitle', 'author', 'sourceTitle',
+          'sourceUrl', 'domain', 'snippet', 'format', 'status',
+          'directDownloadUrl', 'verifiedBookMatch', 'isDirectDownload',
+          'requiresAuthOrPaywall', 'httpStatus', 'contentType',
+          'confidence', 'verificationNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'searchId', 'bookTitle', 'author', 'sourceTitle',
+          'sourceUrl', 'domain', 'snippet', 'format', 'status',
+          'directDownloadUrl', 'verifiedBookMatch', 'isDirectDownload',
+          'requiresAuthOrPaywall', 'httpStatus', 'contentType',
+          'confidence', 'verificationNote', 'createdAt', 'updatedAt', 'verifiedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.searchId is string
+        && data.searchId == searchId
+        && data.searchId.size() >= 1 && data.searchId.size() <= 128
+        && data.searchId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 240
+        && data.author is string && data.author.size() <= 160
+        && data.sourceTitle is string && data.sourceTitle.size() >= 1 && data.sourceTitle.size() <= 240
+        && isValidRequiredUrl(data.sourceUrl, 8, 1000)
+        && data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 160
+        && data.snippet is string && data.snippet.size() <= 600
+        && data.format in ['pdf', 'epub', 'mobi', 'txt', 'html', 'audio', 'multiple', 'unknown']
+        && data.status in ['pending', 'verifying', 'verified', 'partial', 'rejected', 'unreachable']
+        && isValidOptionalUrl(data.directDownloadUrl, 1000)
+        && data.verifiedBookMatch is bool
+        && data.isDirectDownload is bool
+        && data.requiresAuthOrPaywall is bool
+        && data.httpStatus is int && data.httpStatus >= 0 && data.httpStatus <= 599
+        && data.contentType is string && data.contentType.size() <= 160
+        && data.confidence in ['high', 'medium', 'low', 'none']
+        && data.verificationNote is string && data.verificationNote.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('verifiedAt' in data) || data.verifiedAt is timestamp);
+    }
+
+    // 4. Private User Profiles (PII isolated to owner only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 5. Book Searches
+    match /searches/{searchId} {
+      allow get: if isSignedIn() && isValidId(searchId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(searchId)
+        && isValidSearch(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(searchId)
+        && isValidSearch(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update verification progress & summary
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'totalLinks', 'verifiedCount', 'summary', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(searchId) && existing().ownerId == request.auth.uid;
+
+      // 6. Discovered & Verified Links Subcollection (Master Gate via parent search)
+      match /links/{linkId} {
+        allow get: if isSignedIn()
+          && isValidId(searchId)
+          && isValidId(linkId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentSearch(searchId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(searchId)
+          && isValidId(linkId)
+          && isValidBookLink(incoming(), searchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentSearch(searchId);
+        allow update: if isVerifiedUser()
+          && isValidId(searchId)
+          && isValidId(linkId)
+          && isValidBookLink(incoming(), searchId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().searchId == existing().searchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && ownsParentSearch(searchId)
+          && (
+            // Action: Mark link as currently verifying
+            (incoming().status == 'verifying'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Save AI & probe verification outcome
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'directDownloadUrl', 'verifiedBookMatch', 'isDirectDownload',
+              'requiresAuthOrPaywall', 'httpStatus', 'contentType', 'confidence',
+              'verificationNote', 'format', 'verifiedAt', 'updatedAt'
+            ]) && (!('verifiedAt' in incoming()) || incoming().verifiedAt == request.time))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(searchId)
+          && isValidId(linkId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentSearch(searchId);
+      }
+    }
+
+    // 7. Owner-scoped collectionGroup query support for links archive views
+    match /{path=**}/links/{linkId} {
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

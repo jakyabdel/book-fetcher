@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user profile stored privately per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document path."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "User email address (PII, owner-only)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account record creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "BookSearch": {
+      "title": "BookSearch",
+      "description": "A web search run for a book, tracking fetched links and verification progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the search owner."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Book title or search query submitted by the user."
+        },
+        "authorFilter": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional author filter string."
+        },
+        "formatFilter": {
+          "type": "string",
+          "enum": ["any", "pdf", "epub", "txt", "html"],
+          "description": "Requested file format preference."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["fetched", "verifying", "completed"],
+          "description": "Current workflow stage for the search."
+        },
+        "totalLinks": {
+          "type": "integer",
+          "description": "Total number of discovered links stored in the links subcollection."
+        },
+        "verifiedCount": {
+          "type": "integer",
+          "description": "Number of links verified as genuine direct downloads."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Brief summary of search findings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the search was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the search was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "query",
+        "authorFilter",
+        "formatFilter",
+        "status",
+        "totalLinks",
+        "verifiedCount",
+        "summary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookLink": {
+      "title": "BookLink",
+      "description": "A single discovered web link and its AI verification outcome under a book search.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "searchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent BookSearch document ID."
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Book title associated with this link."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Author name if known."
+        },
+        "sourceTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Web page or citation title."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 1000,
+          "pattern": "^https?://.+",
+          "description": "Discovered source webpage or file URL."
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Hostname extracted from sourceUrl."
+        },
+        "snippet": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Short excerpt or description from search results."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["pdf", "epub", "mobi", "txt", "html", "audio", "multiple", "unknown"],
+          "description": "Detected book download format."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "verifying", "verified", "partial", "rejected", "unreachable"],
+          "description": "Verification status determined by server probe and AI check."
+        },
+        "directDownloadUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Verified direct download URL if available, else empty string."
+        },
+        "verifiedBookMatch": {
+          "type": "boolean",
+          "description": "True if AI verified the page hosts the requested book."
+        },
+        "isDirectDownload": {
+          "type": "boolean",
+          "description": "True if a direct downloadable file was confirmed."
+        },
+        "requiresAuthOrPaywall": {
+          "type": "boolean",
+          "description": "True if the site requires login, rental, or payment."
+        },
+        "httpStatus": {
+          "type": "integer",
+          "description": "HTTP status code returned by the probe (0 if unreachable)."
+        },
+        "contentType": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "HTTP Content-Type header from the probe."
+        },
+        "confidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low", "none"],
+          "description": "AI confidence rating for the verification outcome."
+        },
+        "verificationNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Concise factual explanation of the verification result."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the link was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the link was last updated."
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of last AI verification."
+        }
+      },
+      "required": [
+        "ownerId",
+        "searchId",
+        "bookTitle",
+        "author",
+        "sourceTitle",
+        "sourceUrl",
+        "domain",
+        "snippet",
+        "format",
+        "status",
+        "directDownloadUrl",
+        "verifiedBookMatch",
+        "isDirectDownload",
+        "requiresAuthOrPaywall",
+        "httpStatus",
+        "contentType",
+        "confidence",
+        "verificationNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private authenticated user profile document."
+    },
+    "/searches/{searchId}": {
+      "schema": { "$ref": "#/entities/BookSearch" },
+      "description": "User-owned book search records."
+    },
+    "/searches/{searchId}/links/{linkId}": {
+      "schema": { "$ref": "#/entities/BookLink" },
+      "description": "Discovered and AI-verified candidate links belonging to a book search."
+    }
+  }
+}
